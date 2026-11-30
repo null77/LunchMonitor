@@ -96,7 +96,7 @@ describe("AlertPolicySchema", () => {
       enabled: true,
       scope: { type: "category", categoryIds: [1, 2, 3] },
       thresholds: [{ type: "percentage", operator: "gte", value: 80 }],
-      channels: ["email", "sms"],
+      channels: ["email", "sms", "ntfy"],
     };
     const result = AlertPolicySchema.safeParse(policy);
     expect(result.success).toBe(true);

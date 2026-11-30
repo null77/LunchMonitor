@@ -128,6 +128,29 @@ export function formatSmsNotification(
 }
 
 /**
+ * Format a notification as an ntfy push. Priority 4 ("high") for an exceeded
+ * budget so it can break through, 3 ("default") for a warning. Tags are ntfy
+ * emoji short codes.
+ */
+export function formatNtfyNotification(
+  notification: AlertNotification,
+  currency: string = "USD"
+): { title: string; message: string; priority: number; tags: string[] } {
+  const { categoryName, spentAmount, budgetAmount, percentUsed, remaining, message } = notification;
+  const exceeded = percentUsed >= 100;
+  const left = remaining >= 0
+    ? `${formatCurrency(remaining, currency)} left`
+    : `${formatCurrency(-remaining, currency)} over`;
+
+  return {
+    title: `${exceeded ? "Budget exceeded" : "Budget warning"}: ${categoryName}`,
+    message: `${message}\n${formatCurrency(spentAmount, currency)} of ${formatCurrency(budgetAmount, currency)} (${percentUsed.toFixed(0)}%), ${left}`,
+    priority: exceeded ? 4 : 3,
+    tags: [exceeded ? "rotating_light" : "warning"],
+  };
+}
+
+/**
  * Format multiple notifications into a summary email.
  */
 export function formatSummaryEmail(

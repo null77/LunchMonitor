@@ -1,3 +1,4 @@
+import type { Channel } from "@lunchmonitor/core";
 import {
   loadConfig,
   getDefaultConfigPath,
@@ -6,7 +7,7 @@ import {
 
 export interface TestNotifyOptions {
   configPath?: string;
-  channel?: "email" | "sms";
+  channel?: Channel;
 }
 
 export async function testNotify(options: TestNotifyOptions): Promise<number> {
@@ -28,13 +29,17 @@ export async function testNotify(options: TestNotifyOptions): Promise<number> {
       return 1;
     }
 
+    if (channel === "ntfy" && !config.notifications.ntfy?.enabled) {
+      console.error("Error: ntfy notifications are not enabled in config");
+      return 1;
+    }
+
     console.log(`Sending test ${channel} notification...`);
     const dispatcher = new NotificationDispatcher(config);
 
     try {
-      // Verify connection first
-      const verification = await dispatcher.verify();
-      if (channel === "email" && !verification.email) {
+      // Verify the SMTP connection first (ntfy has no separate check: the send reports errors)
+      if (channel === "email" && !(await dispatcher.verify()).email) {
         console.error("Error: Failed to connect to SMTP server");
         return 1;
       }

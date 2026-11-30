@@ -48,6 +48,22 @@ export const SmsGatewayConfigSchema = z.object({
 
 export type SmsGatewayConfig = z.infer<typeof SmsGatewayConfigSchema>;
 
+// ntfy push configuration (https://ntfy.sh or self-hosted)
+export const NtfyConfigSchema = z.object({
+  enabled: z.boolean(),
+  server: z.string().url().optional(), // defaults to https://ntfy.sh
+  // On a public server the topic name is the only secret: make it long and random
+  topic: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Topic must be 1-64 letters, digits, '-' or '_'"),
+  token: z.string().optional(), // access token for protected topics; supports ${ENV_VAR}
+});
+
+export type NtfyConfig = z.infer<typeof NtfyConfigSchema>;
+
+// Notification channels
+export const ChannelSchema = z.enum(["email", "sms", "ntfy"]);
+
+export type Channel = z.infer<typeof ChannelSchema>;
+
 // Threshold configuration
 export const ThresholdConfigSchema = z.object({
   type: z.enum(["percentage", "absolute"]),
@@ -82,7 +98,7 @@ export const AlertPolicySchema = z.object({
   enabled: z.boolean().default(true),
   scope: PolicyScopeSchema,
   thresholds: z.array(ThresholdConfigSchema).min(1),
-  channels: z.array(z.enum(["email", "sms"])).min(1),
+  channels: z.array(ChannelSchema).min(1),
   cooldown: CooldownConfigSchema.optional(),
 });
 
@@ -118,6 +134,7 @@ export type LunchMoneyConfig = z.infer<typeof LunchMoneyConfigSchema>;
 export const NotificationsConfigSchema = z.object({
   email: EmailConfigSchema.optional(),
   sms: SmsGatewayConfigSchema.optional(),
+  ntfy: NtfyConfigSchema.optional(),
 });
 
 export type NotificationsConfig = z.infer<typeof NotificationsConfigSchema>;

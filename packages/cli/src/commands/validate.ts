@@ -33,6 +33,7 @@ export async function validate(options: ValidateOptions): Promise<number> {
       console.log(`  Policies: ${config.policies.length}`);
       console.log(`  Email: ${config.notifications.email?.enabled ? "enabled" : "disabled"}`);
       console.log(`  SMS: ${config.notifications.sms?.enabled ? "enabled" : "disabled"}`);
+      console.log(`  ntfy: ${config.notifications.ntfy?.enabled ? "enabled" : "disabled"}`);
       console.log(`  Timezone: ${config.settings.timezone}`);
 
       if (config.policies.length > 0) {

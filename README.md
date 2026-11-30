@@ -6,7 +6,7 @@ Budget monitoring service for [LunchMoney](https://lunchmoney.app/) that alerts 
 
 - **Budget Monitoring**: Checks your LunchMoney budgets at configurable intervals
 - **Flexible Alerts**: Set percentage or absolute thresholds (e.g., alert at 80% and 100%)
-- **Multiple Channels**: Email and SMS notifications (via carrier email gateways)
+- **Multiple Channels**: Email, ntfy push notifications, and SMS (via carrier email gateways, which are being shut down)
 - **Smart Cooldowns**: Prevent alert spam with configurable cooldown policies
 - **Quiet Hours**: Suppress notifications during specified hours
 - **Web UI**: Easy configuration editor (runs locally)
@@ -98,7 +98,7 @@ Options:
   --config, -c <path>    Path to config file
   --dry-run              Check without sending notifications
   --verbose, -v          Show detailed output
-  --channel <email|sms>  Channel for test-notify
+  --channel <email|sms|ntfy>  Channel for test-notify
   --help, -h             Show help
 ```
 
@@ -159,10 +159,38 @@ Use `${VAR_NAME}` syntax in config values to reference environment variables. Th
 
 - **Scope**: `global` (all categories), `category` (specific IDs), or `category_group`
 - **Thresholds**: Percentage (e.g., 80%) or absolute amounts
-- **Channels**: `email`, `sms`, or both
+- **Channels**: any of `email`, `ntfy`, `sms`
 - **Cooldown**: `once_per_threshold`, `once_per_day`, or `every_check`
 
+### Push notifications via ntfy
+
+[ntfy](https://ntfy.sh) sends push notifications to the ntfy app on your phone
+or desktop. Each alert is a separate push; exceeded budgets are sent at high
+priority.
+
+```json
+"ntfy": {
+  "enabled": true,
+  "topic": "lunchmonitor-k3v9q2x7m1",
+  "server": "https://ntfy.sh",
+  "token": "${NTFY_TOKEN}"
+}
+```
+
+1. Install the ntfy app and subscribe to your topic.
+2. Add `"ntfy"` to a policy's `channels`.
+3. Run `lunchmonitor test-notify --channel ntfy`.
+
+On the public ntfy.sh server anyone who knows a topic name can read and post to
+it, so pick a long random name (for example `openssl rand -hex 12`). `server`
+defaults to `https://ntfy.sh`; point it at a self-hosted server if you prefer.
+`token` is only needed for access-controlled topics.
+
 ### SMS via Email Gateway
+
+> **Deprecated.** AT&T ended its email-to-text gateway in June 2025, T-Mobile's
+> stopped working in late 2024, Sprint's is gone, and Verizon is shutting
+> `vtext.com` down by March 31, 2027. Use ntfy instead.
 
 SMS notifications work by sending emails to carrier gateway addresses:
 

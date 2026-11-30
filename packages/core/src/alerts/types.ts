@@ -1,4 +1,4 @@
-import type { AlertPolicy, ThresholdConfig } from "../config/schema";
+import type { AlertPolicy, Channel, ThresholdConfig } from "../config/schema";
 import type { Budget } from "../api/types";
 
 /**
@@ -50,5 +50,5 @@ export interface AlertNotification {
   remaining: number;
   highestThreshold: number;
   message: string;
-  channels: ("email" | "sms")[];
+  channels: Channel[];
 }
