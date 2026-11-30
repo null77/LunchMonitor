@@ -367,6 +367,21 @@ function PolicyForm({ policy, categories, categoriesLoading, categoriesError, on
                   />
                   SMS
                 </label>
+                <label class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={policy.channels.includes("ntfy")}
+                    onChange={(e) => {
+                      const checked = (e.target as HTMLInputElement).checked;
+                      const channels = checked
+                        ? [...new Set([...policy.channels, "ntfy" as const])]
+                        : policy.channels.filter((c) => c !== "ntfy");
+                      onUpdate({ channels: channels.length > 0 ? channels : ["email"] });
+                    }}
+                    class="h-4 w-4 text-primary-600 rounded"
+                  />
+                  ntfy
+                </label>
               </div>
             </div>
             <div>

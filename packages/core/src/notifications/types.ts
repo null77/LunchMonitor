@@ -1,11 +1,12 @@
 import type { AlertNotification } from "../alerts/types";
+import type { Channel } from "../config/schema";
 
 /**
  * Result of sending a notification.
  */
 export interface SendResult {
   success: boolean;
-  channel: "email" | "sms";
+  channel: Channel;
   recipient: string;
   error?: string;
   messageId?: string;

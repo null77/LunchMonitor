@@ -1,11 +1,13 @@
-import type { LunchMonitorConfig } from "../config/schema";
+import type { Channel, LunchMonitorConfig } from "../config/schema";
 import type { AlertNotification } from "../alerts/types";
 import type { NotificationResult, SendResult } from "./types";
 import { EmailSender } from "./email";
 import { SmsGatewaySender } from "./sms-gateway";
+import { NtfySender } from "./ntfy";
 
 export { EmailSender } from "./email";
 export { SmsGatewaySender } from "./sms-gateway";
+export { NtfySender } from "./ntfy";
 export * from "./types";
 export * from "./templates";
 
@@ -15,6 +17,7 @@ export * from "./templates";
 export class NotificationDispatcher {
   private emailSender?: EmailSender;
   private smsSender?: SmsGatewaySender;
+  private ntfySender?: NtfySender;
   private currency: string;
 
   constructor(config: LunchMonitorConfig) {
@@ -39,11 +42,15 @@ export class NotificationDispatcher {
         this.currency
       );
     }
+
+    if (config.notifications.ntfy?.enabled) {
+      this.ntfySender = new NtfySender(config.notifications.ntfy, this.currency);
+    }
   }
 
   /**
    * Send notifications for all alerts.
-   * Groups email notifications into a summary, sends SMS individually.
+   * Groups email notifications into a summary; sends SMS and ntfy pushes individually.
    */
   async sendAll(notifications: AlertNotification[]): Promise<NotificationResult> {
     const results: SendResult[] = [];
@@ -54,6 +61,9 @@ export class NotificationDispatcher {
     );
     const smsNotifications = notifications.filter((n) =>
       n.channels.includes("sms")
+    );
+    const ntfyNotifications = notifications.filter((n) =>
+      n.channels.includes("ntfy")
     );
 
     // Send email summary
@@ -68,6 +78,10 @@ export class NotificationDispatcher {
       results.push(...smsResults);
     }
 
+    if (this.ntfySender && ntfyNotifications.length > 0) {
+      results.push(...(await this.ntfySender.sendAll(ntfyNotifications)));
+    }
+
     const sent = results.filter((r) => r.success).length;
     const failed = results.filter((r) => !r.success).length;
 
@@ -79,7 +93,7 @@ export class NotificationDispatcher {
    */
   async send(
     notification: AlertNotification,
-    channels?: ("email" | "sms")[]
+    channels?: Channel[]
   ): Promise<NotificationResult> {
     const activeChannels = channels ?? notification.channels;
     const results: SendResult[] = [];
@@ -94,6 +108,10 @@ export class NotificationDispatcher {
       results.push(...smsResults);
     }
 
+    if (activeChannels.includes("ntfy") && this.ntfySender) {
+      results.push(...(await this.ntfySender.send(notification)));
+    }
+
     const sent = results.filter((r) => r.success).length;
     const failed = results.filter((r) => !r.success).length;
 
@@ -103,7 +121,7 @@ export class NotificationDispatcher {
   /**
    * Send test notifications to verify configuration.
    */
-  async sendTest(channel: "email" | "sms"): Promise<NotificationResult> {
+  async sendTest(channel: Channel): Promise<NotificationResult> {
     const results: SendResult[] = [];
 
     if (channel === "email" && this.emailSender) {
@@ -114,6 +132,10 @@ export class NotificationDispatcher {
     if (channel === "sms" && this.smsSender) {
       const smsResults = await this.smsSender.sendTest();
       results.push(...smsResults);
+    }
+
+    if (channel === "ntfy" && this.ntfySender) {
+      results.push(...(await this.ntfySender.sendTest()));
     }
 
     const sent = results.filter((r) => r.success).length;

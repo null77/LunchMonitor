@@ -3,6 +3,7 @@
 import { check } from "./commands/check";
 import { validate } from "./commands/validate";
 import { testNotify } from "./commands/test-notify";
+import type { Channel } from "@lunchmonitor/core";
 import { status } from "./commands/status";
 import { init } from "./commands/init";
 
@@ -27,7 +28,7 @@ OPTIONS:
   --config, -c <path>    Path to config file (default: ~/.config/lunchmonitor/config.json)
   --dry-run              Check budgets without sending notifications
   --verbose, -v          Show detailed output
-  --channel <email|sms>  Notification channel for test-notify
+  --channel <email|sms|ntfy>  Notification channel for test-notify
   --all                  Show all categories including those without budgets
   --force                Overwrite existing config (for init)
   --help, -h             Show this help message
@@ -37,7 +38,7 @@ EXAMPLES:
   lunchmonitor init                      Create default config
   lunchmonitor check -c ./config.json    Check budgets with custom config
   lunchmonitor status                    View current budget status
-  lunchmonitor test-notify --channel sms Test SMS notification
+  lunchmonitor test-notify --channel ntfy Test ntfy push notification
 `.trim());
 }
 
@@ -131,7 +132,7 @@ async function main(): Promise<number> {
     case "test-notify":
       return testNotify({
         configPath,
-        channel: options.channel as "email" | "sms" | undefined,
+        channel: options.channel as Channel | undefined,
       });
 
     case "init":

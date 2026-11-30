@@ -22,6 +22,10 @@
       "enabled": false,
       "gateway": "verizon",
       "phoneNumber": "5551234567"
+    },
+    "ntfy": {
+      "enabled": false,
+      "topic": "lunchmonitor-change-me-to-something-random"
     }
   },
   "policies": [

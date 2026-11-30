@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import type { LunchMonitorConfig, EmailConfig, SmsGatewayConfig } from "@lunchmonitor/core";
+import type { LunchMonitorConfig, EmailConfig, SmsGatewayConfig, NtfyConfig } from "@lunchmonitor/core";
 
 interface NotificationSettingsProps {
   config: LunchMonitorConfig["notifications"];
@@ -7,10 +7,10 @@ interface NotificationSettingsProps {
 }
 
 const SMS_GATEWAYS = [
-  { value: "verizon", label: "Verizon (@vtext.com)" },
-  { value: "att", label: "AT&T (@txt.att.net)" },
-  { value: "tmobile", label: "T-Mobile (@tmomail.net)" },
-  { value: "sprint", label: "Sprint (@messaging.sprintpcs.com)" },
+  { value: "verizon", label: "Verizon (@vtext.com, shutting down by Mar 2027)" },
+  { value: "att", label: "AT&T (@txt.att.net, discontinued)" },
+  { value: "tmobile", label: "T-Mobile (@tmomail.net, discontinued)" },
+  { value: "sprint", label: "Sprint (@messaging.sprintpcs.com, discontinued)" },
   { value: "custom", label: "Custom Domain" },
 ] as const;
 
@@ -86,6 +86,17 @@ export function NotificationSettings({ config, onChange }: NotificationSettingsP
         phoneNumber: config.sms?.phoneNumber ?? "",
         ...updates,
       } as SmsGatewayConfig,
+    });
+  };
+
+  const updateNtfy = (updates: Partial<NtfyConfig>) => {
+    onChange({
+      ntfy: {
+        ...config.ntfy,
+        enabled: config.ntfy?.enabled ?? false,
+        topic: config.ntfy?.topic ?? "",
+        ...updates,
+      } as NtfyConfig,
     });
   };
 
@@ -234,6 +245,10 @@ export function NotificationSettings({ config, onChange }: NotificationSettingsP
             <p class="text-sm text-gray-500">
               SMS uses the same SMTP settings as email. Make sure email is configured above.
             </p>
+            <p class="text-sm text-amber-700">
+              US carriers have shut down or are shutting down email-to-text gateways, so
+              these messages may never arrive. ntfy push notifications are more reliable.
+            </p>
 
             <div class="grid grid-cols-2 gap-4">
               <div>
@@ -275,6 +290,72 @@ export function NotificationSettings({ config, onChange }: NotificationSettingsP
                 />
               </div>
             )}
+          </div>
+        )}
+      </div>
+
+      {/* ntfy Settings */}
+      <div class="mt-6">
+        <div class="flex items-center gap-3 mb-4">
+          <input
+            type="checkbox"
+            id="ntfyEnabled"
+            checked={config.ntfy?.enabled ?? false}
+            onChange={(e) => updateNtfy({ enabled: (e.target as HTMLInputElement).checked })}
+            class="h-4 w-4 text-primary-600 rounded focus:ring-primary-500"
+          />
+          <label for="ntfyEnabled" class="font-medium">
+            Enable ntfy Push Notifications
+          </label>
+        </div>
+
+        {config.ntfy?.enabled && (
+          <div class="ml-7 space-y-4 border-l-2 border-gray-200 pl-4">
+            <p class="text-sm text-gray-500">
+              Install the ntfy app and subscribe to this topic. On the public server anyone
+              who knows the topic can read it, so use a long random name.
+            </p>
+
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="label">Topic</label>
+                <input
+                  type="text"
+                  class="input"
+                  placeholder="lunchmonitor-k3v9q2x7m1"
+                  value={config.ntfy.topic}
+                  onInput={(e) => updateNtfy({ topic: (e.target as HTMLInputElement).value.trim() })}
+                />
+              </div>
+              <div>
+                <label class="label">Server</label>
+                <input
+                  type="text"
+                  class="input"
+                  placeholder="https://ntfy.sh"
+                  value={config.ntfy.server ?? ""}
+                  onInput={(e) => {
+                    const server = (e.target as HTMLInputElement).value.trim();
+                    updateNtfy({ server: server || undefined });
+                  }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="label">Access Token (optional)</label>
+              <input
+                type="text"
+                class="input"
+                placeholder="${NTFY_TOKEN}"
+                value={config.ntfy.token ?? ""}
+                onInput={(e) => {
+                  const token = (e.target as HTMLInputElement).value.trim();
+                  updateNtfy({ token: token || undefined });
+                }}
+              />
+              <p class="mt-1 text-xs text-gray-500">For protected topics. Use an environment variable reference.</p>
+            </div>
           </div>
         )}
       </div>

@@ -43,7 +43,7 @@ export async function init(options: InitOptions): Promise<number> {
     console.log("\nNext steps:");
     console.log("1. Edit the config file with your settings:");
     console.log(`   - Add your LunchMoney API token`);
-    console.log(`   - Configure email/SMS notifications`);
+    console.log(`   - Configure email/ntfy notifications`);
     console.log(`   - Customize alert policies`);
     console.log("\n2. Set environment variables:");
     console.log("   export LUNCHMONEY_TOKEN='your_token'");
