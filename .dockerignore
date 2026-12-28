@@ -1,0 +1,12 @@
+# Only what the image needs, so nothing local can slip in
+*
+!package.json
+!bun.lock
+!bunfig.toml
+!tsconfig.json
+!packages
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/*.test.ts
+**/.env*

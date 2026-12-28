@@ -1,0 +1,16 @@
+[Unit]
+Description=Fetch and start the newest LunchMonitor build
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=DEPLOY_USER
+# An empty Docker config: the image is public, and an old stored login would make the pull fail
+Environment=DOCKER_CONFIG=/opt/lunchmonitor/state/docker
+ExecStart=/usr/local/bin/lunchmonitor-update
+TimeoutStartSec=10min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/lunchmonitor/state
+PrivateTmp=yes

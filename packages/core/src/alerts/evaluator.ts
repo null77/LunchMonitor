@@ -88,42 +88,67 @@ function evaluateThresholds(
   return triggered;
 }
 
+/** Calendar date (YYYY-MM-DD) of a moment in a timezone. */
+function localDate(when: Date, timezone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(when);
+}
+
+/** The highest triggered threshold of each type. */
+function highestPerType(alert: TriggeredAlert): Pick<ThresholdConfig, "type" | "value">[] {
+  return (["percentage", "absolute"] as const).flatMap((type) => {
+    const values = alert.thresholds.filter((t) => t.threshold.type === type).map((t) => t.threshold.value);
+    return values.length ? [{ type, value: Math.max(...values) }] : [];
+  });
+}
+
 /**
  * Check if an alert should be skipped due to cooldown.
+ *
+ * Budgets are monthly, so only alerts from the current month (in the
+ * configured timezone) count: last month's alert must not silence this month's.
  */
 function shouldSkipDueToCooldown(
   alert: TriggeredAlert,
-  state: AlertState
+  state: AlertState,
+  timezone: string
 ): boolean {
   const cooldown = alert.policy.cooldown;
   if (!cooldown) return false;
 
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = localDate(new Date(), timezone);
+  const month = today.slice(0, 7);
 
   // Find previous alerts for this policy and category
   const previousAlerts = state.triggeredAlerts.filter(
     (a) =>
-      a.policyId === alert.policy.id && a.categoryId === alert.categoryId
+      a.policyId === alert.policy.id &&
+      a.categoryId === alert.categoryId &&
+      localDate(new Date(a.triggeredAt), timezone).startsWith(month)
   );
 
   if (previousAlerts.length === 0) return false;
 
   switch (cooldown.type) {
     case "once_per_threshold": {
-      // Skip if we already alerted for this threshold value
-      const highestTriggered = Math.max(
-        ...alert.thresholds.map((t) => t.threshold.value)
+      // Skip if we already alerted at this level. Percentages and amounts are
+      // separate ladders: having passed $500 says nothing about 80%.
+      return highestPerType(alert).every(({ type, value }) =>
+        previousAlerts.some(
+          (a) => (a.thresholdType ?? type) === type && a.thresholdValue >= value
+        )
       );
-      return previousAlerts.some((a) => a.thresholdValue >= highestTriggered);
     }
 
     case "once_per_day": {
       // Skip if we already alerted today
-      return previousAlerts.some((a) => {
-        const alertDate = new Date(a.triggeredAt);
-        return alertDate >= todayStart;
-      });
+      return previousAlerts.some(
+        (a) => localDate(new Date(a.triggeredAt), timezone) === today
+      );
     }
 
     case "every_check":
@@ -147,7 +172,7 @@ function isQuietHours(config: LunchMonitorConfig): boolean {
     timeZone: config.settings.timezone,
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    hourCycle: "h23", // hour12: false can print midnight as 24
   });
 
   const currentTime = formatter.format(now);
@@ -211,7 +236,7 @@ export function evaluateBudgets(
           thresholds,
         };
 
-        if (shouldSkipDueToCooldown(alert, state)) {
+        if (shouldSkipDueToCooldown(alert, state, config.settings.timezone)) {
           skippedDueToCooldown.push(alert);
         } else {
           triggeredAlerts.push(alert);
@@ -271,21 +296,25 @@ export function alertsToNotifications(
  */
 export function updateAlertState(
   state: AlertState,
-  alerts: TriggeredAlert[]
+  alerts: TriggeredAlert[],
+  timezone: string = "UTC"
 ): AlertState {
   const now = new Date().toISOString();
 
-  const newTriggered: TriggeredAlertState[] = alerts.map((alert) => ({
-    policyId: alert.policy.id,
-    categoryId: alert.categoryId,
-    thresholdValue: Math.max(...alert.thresholds.map((t) => t.threshold.value)),
-    triggeredAt: now,
-  }));
+  const newTriggered: TriggeredAlertState[] = alerts.flatMap((alert) =>
+    highestPerType(alert).map(({ type, value }) => ({
+      policyId: alert.policy.id,
+      categoryId: alert.categoryId,
+      thresholdValue: value,
+      thresholdType: type,
+      triggeredAt: now,
+    }))
+  );
 
   // Keep alerts from the current month, add new ones
-  const currentMonth = now.substring(0, 7); // "YYYY-MM"
+  const currentMonth = localDate(new Date(now), timezone).slice(0, 7); // "YYYY-MM"
   const existingAlerts = state.triggeredAlerts.filter(
-    (a) => a.triggeredAt.substring(0, 7) === currentMonth
+    (a) => localDate(new Date(a.triggeredAt), timezone).startsWith(currentMonth)
   );
 
   return {

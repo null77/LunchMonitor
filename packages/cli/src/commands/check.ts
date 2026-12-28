@@ -88,7 +88,7 @@ export async function check(options: CheckOptions): Promise<number> {
       }
 
       // Update state only after successful send
-      const newState = updateAlertState(state, result.triggeredAlerts);
+      const newState = updateAlertState(state, result.triggeredAlerts, config.settings.timezone);
       await saveAlertState(newState, statePath);
       log("State saved.");
 

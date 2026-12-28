@@ -1,0 +1,6 @@
+#!/bin/bash
+# lunchmonitor --set-password | --set-token
+set -euo pipefail
+[[ $# == 1 && $1 =~ ^--set-(password|token)$ ]] || { echo 'usage: lunchmonitor --set-password | --set-token' >&2; exit 1; }
+cd /opt/lunchmonitor
+exec docker compose --env-file site.env --env-file state/image.env run --rm --no-deps app "$1"

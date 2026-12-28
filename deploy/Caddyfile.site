@@ -1,0 +1,9 @@
+# lunch (null77/LunchMonitor deploy/): budget alerts; its own password gates everything but /healthz and the sign-in page
+lunch.example.com {
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 64KB
+	}
+	encode zstd gzip
+	reverse_proxy lunchmonitor-app:8080
+}
