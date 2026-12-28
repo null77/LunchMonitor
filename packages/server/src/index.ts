@@ -100,4 +100,5 @@ if (!monitor.hasToken()) console.log("No Lunch Money token is set. Run --set-tok
 const tick = () => monitor.tick().catch((e) => console.error("scheduler:", e instanceof Error ? e.name : "unknown error"));
 setInterval(tick, 60_000);
 void tick();
-for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => process.exit(0));
+process.on("SIGTERM", () => process.exit(0));
+process.on("SIGINT", () => process.exit(0));

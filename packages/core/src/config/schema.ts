@@ -93,7 +93,7 @@ export type CooldownConfig = z.infer<typeof CooldownConfigSchema>;
 
 // Alert policy
 export const AlertPolicySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(), // not z.uuid(): that refuses hand-written ids such as 00000000-0000-0000-0000-000000000001
   name: z.string().min(1),
   enabled: z.boolean().default(true),
   scope: PolicyScopeSchema,
@@ -152,7 +152,7 @@ export type LunchMonitorConfig = z.infer<typeof LunchMonitorConfigSchema>;
 
 // Alert state schema (for persistence)
 export const TriggeredAlertStateSchema = z.object({
-  policyId: z.string().uuid(),
+  policyId: z.guid(),
   categoryId: z.number(),
   thresholdValue: z.number(),
   thresholdType: z.enum(["percentage", "absolute"]).optional(), // missing in older state files
