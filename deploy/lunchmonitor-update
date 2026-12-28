@@ -1,0 +1,46 @@
+#!/bin/bash
+# Fetches the newest published build and switches to it, going back if it does not start. Run by lunchmonitor-update.timer.
+# The server fetches builds itself, so GitHub holds no key to it.
+set -euo pipefail
+IMAGE=ghcr.io/null77/lunchmonitor
+SOURCE=https://github.com/null77/LunchMonitor
+cd "${LUNCHMONITOR_DIR:-/opt/lunchmonitor}"
+exec 9> state/lock
+flock -n 9 || exit 0
+
+compose() { docker compose --env-file site.env --env-file state/image.env "$@"; }
+use() { printf 'LUNCHMONITOR_IMAGE=%s\n' "$1" > state/image.env.new && mv state/image.env.new state/image.env; }
+
+saved() { cat "state/$1" 2> /dev/null || true; }
+running() { [[ -n $(compose ps --quiet --status running app 2> /dev/null) ]]; }
+
+docker pull --quiet "$IMAGE:latest" > /dev/null
+new=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:latest" | grep -m1 "^$IMAGE@sha256:[0-9a-f]\{64\}$")
+old=$(saved live)      # written only after a build has started properly, so an interrupted switch is taken up again
+# A build that did not start is tried again after a day, in case the server was just overloaded.
+if [[ $new == "$(saved refused)" && -n $(find state/refused -mmin -1440) ]]; then new=$old; fi
+[[ -n $new ]] || exit 0
+[[ $new == "$old" && $(saved image.env) == "LUNCHMONITOR_IMAGE=$new" ]] && running && exit 0
+
+echo "starting $new"
+use "$new"
+if compose up --detach --wait --wait-timeout 90; then
+  printf '%s\n' "$new" > state/live
+  [[ $new == "$(saved refused)" ]] && rm -f state/refused
+  docker image prune --force --filter "label=org.opencontainers.image.source=$SOURCE" > /dev/null
+  echo "live on $new"
+  exit 0
+fi
+echo "$new did not start; its last lines:" >&2
+compose logs --no-log-prefix --tail 20 app >&2 || true
+[[ $new == "$old" ]] && exit 1
+printf '%s\n' "$new" > state/refused
+if [[ -n $old ]]; then
+  use "$old"
+  compose up --detach --wait --wait-timeout 90
+  echo "went back to $old" >&2
+else
+  compose down || true
+  rm -f state/image.env
+fi
+exit 1

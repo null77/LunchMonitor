@@ -12,6 +12,8 @@ import { resolveBaseUrl } from "./base-url";
 
 export { DEFAULT_BASE_URL, resolveBaseUrl } from "./base-url";
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
 export class LunchMoneyApiError extends Error {
   constructor(
     public readonly status: number,
@@ -37,6 +39,8 @@ export class LunchMoneyClient {
   ): Promise<T> {
     const url = `${this.baseUrl}${endpoint}`;
     const response = await fetch(url, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      redirect: "error", // the request carries the token: it goes nowhere else
       ...options,
       headers: {
         Authorization: `Bearer ${this.token}`,

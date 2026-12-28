@@ -155,6 +155,7 @@ export const TriggeredAlertStateSchema = z.object({
   policyId: z.string().uuid(),
   categoryId: z.number(),
   thresholdValue: z.number(),
+  thresholdType: z.enum(["percentage", "absolute"]).optional(), // missing in older state files
   triggeredAt: z.string().datetime(),
 });
 

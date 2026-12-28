@@ -64,6 +64,21 @@ bun run build:cli
    bun run cli test-notify --channel email
    ```
 
+### Web page with a password
+
+`packages/server` is a small web app that shows this month's budgets, edits the
+alerts, sends test pushes and runs the checks on a schedule, so it needs no cron
+job. It sends alerts with ntfy only and keeps its own settings, separate from
+the CLI's config file.
+
+```bash
+bun run server --set-password   # at least 12 characters
+bun run server --set-token      # the Lunch Money API token
+bun run server                  # http://localhost:8790, this computer only
+```
+
+To run it on a server with automatic updates, see [deploy/README.md](deploy/README.md).
+
 ### Setting Up Cron
 
 ```bash
@@ -230,6 +245,7 @@ LunchMonitor/
 ├── packages/
 │   ├── core/          # Shared logic (API client, alerts, notifications)
 │   ├── cli/           # Command-line interface
+│   ├── server/        # Web page with a password, and the scheduler
 │   └── web/           # Configuration web UI
 ├── config/            # Example configuration
 └── scripts/           # Deployment helpers

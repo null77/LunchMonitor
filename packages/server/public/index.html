@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LunchMonitor</title><link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><h1>LunchMonitor</h1><form method="post" action="/logout"><button type="submit">Sign out</button></form></header>
+<main>
+<p id="notice" role="status" hidden></p>
+<section><h2>This month</h2><div id="budgets">Loading…</div>
+  <p class="muted" id="last-check"></p>
+  <div class="row"><button id="preview">Preview alerts</button><button id="check">Check now</button></div>
+</section>
+<form id="settings">
+<section><h2>Phone alerts</h2>
+  <label class="tick"><input type="checkbox" id="ntfy-on"> Send alerts with ntfy</label>
+  <label>Topic <input type="text" id="topic" maxlength="64" autocomplete="off" spellcheck="false"></label>
+  <p class="muted">Anyone who knows the topic can read your alerts, so give it a random ending.</p>
+  <button type="button" id="random-topic">Make a random topic</button> <button type="button" id="test">Send a test push</button>
+</section>
+<section><h2>Alerts</h2><div id="policies"></div><button type="button" id="add-policy">Add an alert</button></section>
+<section><h2>Schedule</h2>
+  <label>Check every <select id="interval"><option value="60">hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">day</option></select></label>
+  <label class="tick"><input type="checkbox" id="quiet-on"> Quiet hours</label>
+  <div class="row"><label>From <input type="time" id="quiet-start"></label><label>to <input type="time" id="quiet-end"></label></div>
+  <div class="row"><label>Timezone <input type="text" id="timezone" maxlength="64"></label><label>Currency <input type="text" id="currency" maxlength="3" size="4"></label></div>
+</section>
+<div class="save"><button type="submit" class="primary">Save settings</button><span id="unsaved" hidden>Unsaved changes</span></div>
+</form>
+<section><h2>Recent activity</h2><ul id="history"></ul></section>
+<p class="muted" id="version"></p>
+</main>
+</body>
+</html>

@@ -32,7 +32,11 @@ export class NtfySender implements NotificationSender {
   }
 
   async send(notification: AlertNotification): Promise<SendResult[]> {
-    const { title, message, priority, tags } = formatNtfyNotification(notification, this.currency);
+    return [await this.push(formatNtfyNotification(notification, this.currency))];
+  }
+
+  /** Send any text, such as a warning about LunchMonitor itself. */
+  async push(content: { title: string; message: string; priority?: number; tags?: string[] }): Promise<SendResult> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (this.config.token) headers.Authorization = `Bearer ${this.config.token}`;
 
@@ -40,17 +44,17 @@ export class NtfySender implements NotificationSender {
       const response = await fetch(this.server, {
         method: "POST",
         headers,
-        body: JSON.stringify({ topic: this.config.topic, title, message, priority, tags }),
+        body: JSON.stringify({ topic: this.config.topic, ...content }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (!response.ok) {
         const body = (await response.text()).slice(0, 200);
-        return [this.failure(`ntfy returned ${response.status}: ${body}`)];
+        return this.failure(`ntfy returned ${response.status}: ${body}`);
       }
       const { id } = (await response.json().catch(() => ({}))) as { id?: string };
-      return [{ success: true, channel: "ntfy", recipient: this.recipient, messageId: id }];
+      return { success: true, channel: "ntfy", recipient: this.recipient, messageId: id };
     } catch (error) {
-      return [this.failure(error instanceof Error ? error.message : String(error))];
+      return this.failure(error instanceof Error ? error.message : String(error));
     }
   }
 

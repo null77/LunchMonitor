@@ -1,0 +1,14 @@
+{
+  "name": "@lunchmonitor/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build ./src/index.ts --target bun --outfile ./dist/server.js",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@lunchmonitor/core": "workspace:*",
+    "zod": "^3.22.0"
+  }
+}

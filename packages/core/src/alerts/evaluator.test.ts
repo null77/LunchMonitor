@@ -1,4 +1,4 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, setSystemTime } from "bun:test";
 import {
   evaluateBudgets,
   alertsToNotifications,
@@ -463,5 +463,35 @@ describe("updateAlertState", () => {
 
     expect(newState.triggeredAlerts.length).toBe(1);
     expect(newState.triggeredAlerts[0].policyId).toBe("existing");
+  });
+});
+
+describe("cooldown across months", () => {
+  test("an alert silences the rest of its own month only, in the configured timezone", () => {
+    const id = "00000000-0000-0000-0000-000000000009";
+    const config = createConfig([
+      {
+        id,
+        name: "P",
+        enabled: true,
+        scope: { type: "global" },
+        channels: ["ntfy"],
+        thresholds: [{ type: "percentage", operator: "gte", value: 80 }],
+        cooldown: { type: "once_per_threshold" },
+      },
+    ]);
+    config.settings.timezone = "America/New_York";
+    const budgets = [createBudget(1, "Food", 100, 90)];
+    // 9 PM on December 31 in New York, already January in UTC
+    const triggeredAt = "2027-01-01T02:00:00.000Z";
+    const state = { lastChecked: triggeredAt, triggeredAlerts: [{ policyId: id, categoryId: 1, thresholdValue: 80, triggeredAt }] };
+    try {
+      setSystemTime(new Date("2027-01-01T03:00:00Z"));
+      expect(evaluateBudgets(budgets, config, state).triggeredAlerts).toHaveLength(0);
+      setSystemTime(new Date("2027-01-05T15:00:00Z"));
+      expect(evaluateBudgets(budgets, config, state).triggeredAlerts).toHaveLength(1);
+    } finally {
+      setSystemTime();
+    }
   });
 });

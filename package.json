@@ -5,13 +5,15 @@
   "description": "Budget monitoring service for LunchMoney API",
   "workspaces": ["packages/*"],
   "scripts": {
-    "build": "bun run build:core && bun run build:cli && bun run build:web",
+    "build": "bun run build:core && bun run build:cli && bun run build:web && bun run build:server",
     "build:core": "bun run --cwd packages/core build",
     "build:cli": "bun run --cwd packages/cli build",
     "build:web": "bun run --cwd packages/web build",
+    "build:server": "bun run --cwd packages/server build",
     "dev:web": "bun run --cwd packages/web dev",
     "test": "bun test",
-    "typecheck": "tsc --build && tsc -p packages/core/tsconfig.test.json",
+    "typecheck": "tsc --build && tsc -p packages/core/tsconfig.test.json && tsc -p packages/server/tsconfig.test.json",
+    "server": "bun run packages/server/src/index.ts",
     "cli": "bun run packages/cli/src/index.ts"
   },
   "devDependencies": {
