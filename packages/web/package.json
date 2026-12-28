@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@lunchmonitor/core": "workspace:*",
-    "preact": "^10.19.0"
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
