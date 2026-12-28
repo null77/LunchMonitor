@@ -50,6 +50,18 @@ describe("ThresholdConfigSchema", () => {
 });
 
 describe("AlertPolicySchema", () => {
+  test("accepts hand-written ids like the example config's", () => {
+    const policy = {
+      id: "00000000-0000-0000-0000-000000000001",
+      name: "P",
+      scope: { type: "global" },
+      thresholds: [{ type: "percentage", value: 80 }],
+      channels: ["ntfy"],
+    };
+    expect(AlertPolicySchema.safeParse(policy).success).toBe(true);
+    expect(AlertPolicySchema.safeParse({ ...policy, id: "not-an-id" }).success).toBe(false);
+  });
+
   test("validates complete policy", () => {
     const policy = {
       id: "550e8400-e29b-41d4-a716-446655440000",

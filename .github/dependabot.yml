@@ -4,10 +4,14 @@ updates:
     directory: /
     schedule: {interval: monthly}
     groups: {actions: {patterns: ["*"]}}
+  # Bun itself: also change bun-version in .github/workflows/ci.yml, so the tests run on what the image runs.
   - package-ecosystem: docker
     directory: /
     schedule: {interval: monthly}
+  # Small updates come together; each major one gets its own pull request, so it cannot hold up the rest.
   - package-ecosystem: bun
     directory: /
     schedule: {interval: monthly}
-    groups: {packages: {patterns: ["*"]}}
+    groups:
+      small-updates:
+        update-types: [minor, patch]
