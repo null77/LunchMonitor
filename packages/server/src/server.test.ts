@@ -21,10 +21,8 @@ const budget = (): Budget => ({
   data: [{ budget_month: "2026-12-01", budget_to_base: 100, budget_amount: 100, budget_currency: null, spending_to_base: spent }],
 });
 const outside: Outside = {
-  budgets: async () => { fetches++; if (failWith) throw failWith; return [budget()]; },
-  send: async (_, alert) => { if (accept) sent.push(alert.categoryName); return accept; },
-  sendTest: async () => { if (accept) sent.push("test"); return accept; },
-  warn: async () => { sent.push("warning"); return true; },
+  budgets: async (_, month) => { fetches++; if (failWith) throw failWith; return month === "2026-12" ? [budget()] : []; },
+  push: async (_, push) => { if (accept) sent.push(push.title); return accept; },
 };
 
 beforeEach(async () => {
@@ -189,33 +187,26 @@ describe("requests", () => {
       { ...good, timezone: "Mars/Base" },
       { ...good, currency: "dollars" },
       { ...good, checkIntervalMinutes: 1 },
-      { ...good, policies: [good.policies[0], good.policies[0]] },
+      { ...good, policies: [] },
+      { ...good, margins: { overspending: 25, farOverspending: 10 } },
+      { ...good, watched: ["7"] },
     ]) expect(await put(JSON.stringify(bad))).toBe(400);
     expect(await put("{")).toBe(400);
     expect(await put(" ".repeat(70_000))).toBe(413);
     expect(await put(JSON.stringify(good), { "content-type": "text/plain" })).toBe(415);
     expect(monitor.settings()).toEqual(good);
   });
-
-  test("placeholders in alert text are not filled from the environment", async () => {
-    process.env.LM_TEST_SECRET = "leak";
-    const settings = monitor.settings();
-    settings.policies[0].thresholds[1].message = "${LM_TEST_SECRET}";
-    monitor.saveSettings(settings);
-    let message = "";
-    await new Monitor(folder, { ...outside, send: async (_, alert) => { message = alert.message; return true; } }).check();
-    expect(message).toBe("${LM_TEST_SECRET}");
-    delete process.env.LM_TEST_SECRET;
-  });
 });
+
+const OVER = "🔴 Restaurants is over budget";
 
 describe("checks", () => {
   test("a preview sends and records nothing; a check sends once", async () => {
-    expect((await monitor.check({ preview: true })).pending).toEqual([{ category: "Restaurants", percent: 120 }]);
+    expect((await monitor.check({ preview: true })).pending).toEqual([OVER]);
     expect(sent).toEqual([]);
     const [a, b] = await Promise.all([monitor.check(), monitor.check()]);
     expect([a.sent, b.sent]).toEqual([1, 0]);
-    expect(monitor.history()[0].text).toBe("Restaurants: 120% of budget");
+    expect(monitor.history()[0].text).toBe(OVER);
   });
 
   test("an alert that did not go out is tried again", async () => {
@@ -246,7 +237,7 @@ describe("checks", () => {
     writeFileSync(join(folder, "schedule.json"), "{");
     writeFileSync(join(folder, "history.json"), "");
     expect(await monitor.tick()).toBe(true);
-    expect(sent).toEqual(["Restaurants"]);
+    expect(sent).toEqual([OVER]);
     writeFileSync(join(folder, "schedule.json"), JSON.stringify({ lastCheck: "2030-01-01T00:00:00Z" }));
     expect(await new Monitor(folder, outside).tick()).toBe(true);
   });
@@ -257,18 +248,36 @@ describe("checks", () => {
       setSystemTime(new Date(Date.parse("2026-12-28T17:00:00Z") + hour * 3600_000));
       await monitor.tick();
     }
-    expect(sent).toEqual(["warning", "warning"]);
+    expect(sent).toEqual(["LunchMonitor needs attention", "LunchMonitor needs attention"]);
   });
 
-  test("a dollar level does not use up the percentage levels", async () => {
-    const settings = monitor.settings();
-    settings.policies[0].thresholds.push({ type: "absolute", operator: "gte", value: 50 });
-    monitor.saveSettings(settings);
-    for (const [amount, count] of [[60, 1], [70, 1], [85, 2], [120, 3], [130, 3]]) {
-      spent = amount;
-      await monitor.check();
-      expect([amount, sent.length]).toEqual([amount, count]);
-    }
+  test("the 1st brings a recap of last month, once, even if this month has no budgets yet", async () => {
+    setSystemTime(new Date("2027-01-01T13:00:00Z"));
+    expect((await monitor.check()).sent).toBe(1);
+    expect((await monitor.check()).sent).toBe(0);
+    expect(sent).toEqual(["December recap"]);
+  });
+
+  test("a failed recap does not hold back this month", async () => {
+    setSystemTime(new Date("2026-12-02T17:00:00Z"));
+    const flaky = { ...outside, budgets: async (c: never, month: string) => { if (month !== "2026-12") throw new Error("x"); return [budget()]; } };
+    expect((await new Monitor(folder, flaky).check()).sent).toBe(1);
+    expect(sent).toEqual([OVER]);
+  });
+
+  test("settings from the previous version keep their categories, and the file is left for it to read", () => {
+    const { watched, margins, ...rest } = defaultSettings();
+    const policy = (enabled: boolean, scope: object) => ({ id: "x", name: "x", enabled, scope, thresholds: [], cooldown: {} });
+    const load = (...policies: object[]) => {
+      const text = JSON.stringify({ ...rest, policies });
+      writeFileSync(join(folder, "settings.json"), text);
+      const settings = monitor.settings();
+      expect(readFileSync(join(folder, "settings.json"), "utf-8")).toBe(text);
+      return settings;
+    };
+    const some = policy(true, { type: "category", categoryIds: [1, 2] });
+    expect(load(some, policy(true, { type: "category", categoryIds: [2, 3] }), policy(false, { type: "global" }))).toEqual({ ...rest, watched: [1, 2, 3], margins });
+    expect(load(some, policy(true, { type: "global" })).watched).toBeNull();
   });
 
   test("damaged settings stop the app instead of being replaced", () => {

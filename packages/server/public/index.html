@@ -9,7 +9,7 @@
 <header><h1>LunchMonitor</h1><form method="post" action="/logout"><button type="submit">Sign out</button></form></header>
 <main>
 <p id="notice" role="status" hidden></p>
-<section><h2>This month</h2><div id="budgets">Loading…</div>
+<section><h2>This month</h2><p class="muted" id="month"></p><div id="budgets">Loading…</div>
   <p class="muted" id="last-check"></p>
   <div class="row"><button id="preview">Preview alerts</button><button id="check">Check now</button></div>
 </section>
@@ -20,7 +20,14 @@
   <p class="muted">Anyone who knows the topic can read your alerts, so give it a random ending.</p>
   <button type="button" id="random-topic">Make a random topic</button> <button type="button" id="test">Send a test push</button>
 </section>
-<section><h2>Alerts</h2><div id="policies"></div><button type="button" id="add-policy">Add an alert</button></section>
+<section><h2>Alerts</h2>
+  <p class="muted">You get a check-in on every watched budget a quarter, half and three quarters of the way through the month, and a recap on the 1st. In between, you hear about a budget only if it passes 25%, 50% or 75% too early, or runs out.</p>
+  <label>Watch <select id="watch"><option value="all">every budget</option><option value="some">only these categories</option></select></label>
+  <div class="categories" id="categories" hidden></div>
+  <div class="row"><label for="over">🟡 Overspending above</label><input type="number" id="over" min="0" max="100" step="1" required></div>
+  <div class="row"><label for="far">🔴 Far overspending above</label><input type="number" id="far" min="0" max="100" step="1" required></div>
+  <p class="muted">Points over the share of the month gone: 60% spent halfway through is 10 points over. A budget that is all spent is always red.</p>
+</section>
 <section><h2>Schedule</h2>
   <label>Check every <select id="interval"><option value="60">hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">day</option></select></label>
   <label class="tick"><input type="checkbox" id="quiet-on"> Quiet hours</label>
