@@ -31,55 +31,28 @@ async function showBudgets() {
   try {
     const data = await api("GET", "/api/overview");
     categories = data.categories;
+    $("month").textContent = `${Math.round(data.monthPercent)}% through the month`;
     $("budgets").replaceChildren(...(data.budgets.length ? data.budgets.map((b) => {
-      const bar = el("progress", { max: 100, value: Math.max(0, Math.min(100, b.percent)), className: b.percent >= 100 ? "over" : b.percent >= 80 ? "warn" : "" });
+      const bar = el("progress", { max: 100, value: Math.max(0, Math.min(100, b.percent)), className: { "🔴": "over", "🟡": "warn" }[b.icon] ?? "" });
       bar.setAttribute("aria-label", b.name);
       return el("div", { className: "budget" },
-        el("div", { className: "row" }, el("strong", {}, b.name), el("span", {}, `${money(b.spent)} of ${money(b.budget)} (${Math.round(b.percent)}%)`)), bar);
+        el("div", { className: "row" }, el("strong", {}, b.name), el("span", {}, `${money(b.spent)} of ${money(b.budget)} (${Math.round(b.percent)}%)`)), bar,
+        el("span", { className: "muted" }, `${b.icon} ${b.status[0].toUpperCase()}${b.status.slice(1)}${b.watched ? "" : " (no alerts)"}`));
     }) : [el("p", {}, "No budgets are set in Lunch Money for this month, so there is nothing to alert on.")]));
   } catch (e) { $("budgets").replaceChildren(el("p", { className: "error" }, e.message)); }
 }
 
-function showPolicies() {
-  $("policies").replaceChildren(...settings.policies.map((p) => {
-    const change = (f) => (event) => { f(event.target); setDirty(true); };
-    const redraw = (f) => () => { f(); setDirty(true); showPolicies(); };
-    const box = el("div", { className: "policy" },
-      el("label", { className: "tick" }, el("input", { type: "checkbox", checked: p.enabled, onchange: change((t) => { p.enabled = t.checked; }) }), "On"),
-      el("label", {}, "Name ", el("input", { type: "text", value: p.name, maxLength: 80, oninput: change((t) => { p.name = t.value; }) })));
-
-    const select = (value, options, f) => {
-      const node = el("select", { onchange: f }, ...options.map(([v, text]) => el("option", { value: v }, text)));
-      node.value = value;
-      return node;
-    };
-    box.append(el("label", {}, "Watch ", select(p.scope.type, [["global", "every budget"], ["category", "only these categories"]], (e) => {
-      p.scope = e.target.value === "global" ? { type: "global" } : { type: "category", categoryIds: [] };
-      setDirty(true); showPolicies();
-    })));
-    if (p.scope.type === "category") {
-      const known = new Set(categories.map((c) => c.id));
-      const rows = [...categories, ...p.scope.categoryIds.filter((id) => !known.has(id)).map((id) => ({ id, name: `Category ${id}` }))];
-      box.append(el("div", { className: "categories" }, ...rows.map((c) => el("label", { className: "tick" },
-        el("input", { type: "checkbox", checked: p.scope.categoryIds.includes(c.id), onchange: change((t) => {
-          p.scope.categoryIds = t.checked ? [...p.scope.categoryIds, c.id] : p.scope.categoryIds.filter((id) => id !== c.id);
-        }) }), c.group ? `${c.group} / ${c.name}` : c.name))));
-    }
-    p.thresholds.forEach((t, i) => {
-      const value = el("input", { type: "number", min: "0.01", step: "any", value: t.value, required: true, oninput: change((n) => { t.value = n.valueAsNumber; }) });
-      value.setAttribute("aria-label", "Alert at");
-      box.append(el("div", { className: "row" }, "Alert at", value,
-        select(t.type, [["percentage", "% of the budget"], ["absolute", "spent"]], (e) => { t.type = e.target.value; setDirty(true); }),
-        el("button", { type: "button", disabled: p.thresholds.length === 1, onclick: redraw(() => p.thresholds.splice(i, 1)) }, "Remove level")));
-    });
-    box.append(el("label", {}, "Repeat ", select(p.cooldown.type,
-      [["once_per_threshold", "once per level each month"], ["once_per_day", "once a day"], ["every_check", "at every check"]],
-      (e) => { p.cooldown.type = e.target.value; setDirty(true); })));
-    box.append(el("div", { className: "row" },
-      el("button", { type: "button", onclick: redraw(() => p.thresholds.push({ type: "percentage", operator: "gte", value: 90 })) }, "Add a level"),
-      el("button", { type: "button", onclick: redraw(() => settings.policies.splice(settings.policies.indexOf(p), 1)) }, "Remove alert")));
-    return box;
-  }));
+function showWatched() {
+  const { watched } = settings;
+  $("watch").value = watched ? "some" : "all";
+  $("categories").hidden = !watched;
+  if (!watched) return;
+  const known = new Set(categories.map((c) => c.id));
+  const rows = [...categories, ...watched.filter((id) => !known.has(id)).map((id) => ({ id, name: `Category ${id}` }))];
+  $("categories").replaceChildren(...rows.map((c) => el("label", { className: "tick" },
+    el("input", { type: "checkbox", checked: watched.includes(c.id), onchange: (e) => {
+      settings.watched = e.target.checked ? [...settings.watched, c.id] : settings.watched.filter((id) => id !== c.id);
+    } }), c.group ? `${c.group} / ${c.name}` : c.name)));
 }
 
 function showStatus(data) {
@@ -100,7 +73,9 @@ function showSettings() {
   $("quiet-end").value = settings.quietHours?.end ?? "08:00";
   $("timezone").value = settings.timezone;
   $("currency").value = settings.currency;
-  showPolicies();
+  $("over").value = settings.margins.overspending;
+  $("far").value = settings.margins.farOverspending;
+  showWatched();
 }
 
 /** Run an action with its button disabled, and show what happened. */
@@ -110,7 +85,6 @@ async function act(button, work) {
   button.disabled = false;
   try { showStatus(await api("GET", "/api/settings")); } catch { /* the notice already says what went wrong */ }
 }
-const names = (pending) => pending.map((p) => `${p.category} (${Math.round(p.percent)}%)`).join(", ");
 const savedFirst = () => { if (dirty) throw new Error("Save your changes first."); };
 
 $("settings").addEventListener("input", () => setDirty(true));
@@ -119,6 +93,7 @@ $("settings").addEventListener("submit", (event) => {
   act(event.submitter, async () => {
     Object.assign(settings, {
       ntfy: { enabled: $("ntfy-on").checked, topic: $("topic").value.trim() },
+      margins: { overspending: $("over").valueAsNumber, farOverspending: $("far").valueAsNumber },
       checkIntervalMinutes: Number($("interval").value),
       timezone: $("timezone").value.trim(),
       currency: $("currency").value.trim().toUpperCase(),
@@ -130,10 +105,7 @@ $("settings").addEventListener("submit", (event) => {
     return "Saved.";
   });
 });
-$("add-policy").addEventListener("click", () => {
-  settings.policies.push({ id: crypto.randomUUID(), name: "New alert", enabled: true, scope: { type: "global" }, thresholds: [{ type: "percentage", operator: "gte", value: 80 }], cooldown: { type: "once_per_threshold" } });
-  setDirty(true); showPolicies();
-});
+$("watch").addEventListener("change", (e) => { settings.watched = e.target.value === "all" ? null : []; showWatched(); });
 $("random-topic").addEventListener("click", () => {
   const ending = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
   $("topic").value = `lunchmonitor-${ending}`; setDirty(true);
@@ -143,14 +115,14 @@ $("test").addEventListener("click", (e) => act(e.target, async () => { savedFirs
 $("preview").addEventListener("click", (e) => act(e.target, async () => {
   savedFirst();
   const r = await api("POST", "/api/preview");
-  return r.pending.length ? `Would alert: ${names(r.pending)}.` : "Nothing new to alert on.";
+  return r.pending.length ? `Would send: ${r.pending.join(", ")}` : "Nothing new to send.";
 }));
 $("check").addEventListener("click", (e) => act(e.target, async () => {
   savedFirst();
   const r = await api("POST", "/api/check");
   if (r.failed) throw new Error(`${r.failed} alert(s) could not be sent, ${r.sent} sent. The rest will be tried again.`);
-  if (r.pending.length) return `Quiet hours: holding ${names(r.pending)}.`;
-  return r.sent ? `${r.sent} alert(s) sent.` : "Nothing new to alert on.";
+  if (r.pending.length) return `Quiet hours: holding ${r.pending.join(", ")}`;
+  return r.sent ? `${r.sent} alert(s) sent.` : "Nothing new to send.";
 }));
 window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
 
@@ -160,6 +132,6 @@ window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); 
     settings = data.settings;
     showStatus(data); showSettings();
     await showBudgets();
-    if (!dirty) showPolicies(); // now with category names
+    if (!dirty) showWatched(); // now with category names
   } catch (e) { notice(e.message, true); }
 })();

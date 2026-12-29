@@ -71,6 +71,20 @@ alerts, sends test pushes and runs the checks on a schedule, so it needs no cron
 job. It sends alerts with ntfy only and keeps its own settings, separate from
 the CLI's config file.
 
+Instead of fixed levels, it compares the share of each budget spent with the
+share of the month gone:
+
+| | Spent, compared with the month gone |
+|---|---|
+| 🟢 On track | under, or up to 10 points over |
+| 🟡 Overspending | more than 10 points over |
+| 🔴 Far overspending | more than 25 points over, or over the whole budget |
+
+A check-in on every watched budget comes a quarter, half and three quarters of
+the way through the month, and a recap on the 1st. In between, a warning comes
+only when a budget passes 25%, 50% or 75% too early, or runs out. The 10 and 25
+can be changed on the page.
+
 ```bash
 bun run server --set-password   # at least 12 characters
 bun run server --set-token      # the Lunch Money API token

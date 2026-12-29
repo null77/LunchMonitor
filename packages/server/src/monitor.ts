@@ -1,23 +1,9 @@
-import {
-  AlertStateSchema,
-  LunchMoneyApiError,
-  LunchMoneyClient,
-  NtfySender,
-  alertsToNotifications,
-  calculateBudgetUtilization,
-  createEmptyAlertState,
-  evaluateBudgets,
-  shouldSendNotifications,
-  updateAlertState,
-  withoutRedundantGroups,
-  type AlertNotification,
-  type Budget,
-  type LunchMonitorConfig,
-} from "@lunchmonitor/core";
+import { LunchMoneyApiError, LunchMoneyClient, NtfySender, shouldSendNotifications, type Budget, type LunchMonitorConfig } from "@lunchmonitor/core";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, readLoose, writePrivate } from "./files";
-import { SettingsSchema, defaultSettings, toConfig, type Settings } from "./settings";
+import { SettingsSchema, defaultSettings, toConfig, upgrade, type Settings } from "./settings";
+import { ICONS, budgetLines, monthProgress, monthRange, newLog, plan, previousMonth, recap, recapDue, type AlertLog, type MonthProgress, type Push, type Step } from "./spending";
 
 const HISTORY_LIMIT = 100;
 const BUDGET_CACHE_MS = 60_000;
@@ -33,24 +19,20 @@ export interface HistoryEntry {
 export interface CheckOutcome {
   sent: number;
   failed: number;
-  /** Alerts that would go out, for a preview or during quiet hours. */
-  pending: { category: string; percent: number }[];
+  /** Titles of what would go out, for a preview or during quiet hours. */
+  pending: string[];
   quiet: boolean;
 }
 
 /** What touches the network, replaceable in tests. */
 export interface Outside {
-  budgets(config: LunchMonitorConfig): Promise<Budget[]>;
-  send(config: LunchMonitorConfig, alert: AlertNotification): Promise<boolean>;
-  sendTest(config: LunchMonitorConfig): Promise<boolean>;
-  warn(config: LunchMonitorConfig, message: string): Promise<boolean>;
+  budgets(config: LunchMonitorConfig, month: string): Promise<Budget[]>;
+  push(config: LunchMonitorConfig, push: Push): Promise<boolean>;
 }
 
 export const realOutside: Outside = {
-  budgets: (config) => new LunchMoneyClient(config.lunchmoney).getCurrentMonthBudgets(config.settings.timezone),
-  send: async (config, alert) => (await new NtfySender(config.notifications.ntfy!, config.settings.currency).send(alert)).every((r) => r.success),
-  sendTest: async (config) => (await new NtfySender(config.notifications.ntfy!, config.settings.currency).sendTest()).every((r) => r.success),
-  warn: async (config, message) => (await new NtfySender(config.notifications.ntfy!).push({ title: "LunchMonitor needs attention", message, priority: 4 })).success,
+  budgets: (config, month) => new LunchMoneyClient(config.lunchmoney).getBudgets(...monthRange(month)),
+  push: async (config, push) => (await new NtfySender(config.notifications.ntfy!).push(push)).success,
 };
 
 interface Schedule {
@@ -64,15 +46,15 @@ interface Schedule {
 export class UserError extends Error {}
 
 export class Monitor {
-  private readonly files: Record<"settings" | "state" | "history" | "token" | "schedule", string>;
+  private readonly files: Record<"settings" | "alerts" | "history" | "token" | "schedule", string>;
   private running: Promise<unknown> = Promise.resolve();
   private times?: Schedule;
-  private cache?: { at: number; key: string; budgets: Budget[] };
+  private cache?: { at: number; month: string; budgets: Budget[] };
 
   constructor(folder: string, private readonly outside: Outside = realOutside) {
     this.files = {
       settings: join(folder, "settings.json"),
-      state: join(folder, "state.json"),
+      alerts: join(folder, "alerts.json"),
       history: join(folder, "history.json"),
       schedule: join(folder, "schedule.json"),
       token: join(folder, "lunchmoney-token"),
@@ -81,7 +63,7 @@ export class Monitor {
 
   settings(): Settings {
     const saved = readJson(this.files.settings);
-    if (saved !== undefined) return SettingsSchema.parse(saved);
+    if (saved !== undefined) return SettingsSchema.parse(upgrade(saved));
     const fresh = defaultSettings();
     this.saveSettings(fresh);
     return fresh;
@@ -116,7 +98,7 @@ export class Monitor {
   }
 
   /** Save what must not stop a check if it cannot be written, on a full disk for example. */
-  private save(name: "history" | "schedule" | "state", value: unknown): void {
+  private save(name: "history" | "schedule" | "alerts", value: unknown): void {
     try {
       writePrivate(this.files[name], JSON.stringify(value));
     } catch (error) {
@@ -128,12 +110,11 @@ export class Monitor {
     return (this.times ??= readLoose<Schedule>(this.files.schedule, {}));
   }
 
-  private async budgets(config: LunchMonitorConfig, fresh = false): Promise<Budget[]> {
-    const key = config.settings.timezone;
-    if (!fresh && this.cache && this.cache.key === key && Date.now() - this.cache.at < BUDGET_CACHE_MS) return this.cache.budgets;
+  private async budgets(config: LunchMonitorConfig, month: string, fresh = false): Promise<Budget[]> {
+    if (!fresh && this.cache && this.cache.month === month && Date.now() - this.cache.at < BUDGET_CACHE_MS) return this.cache.budgets;
     try {
-      const budgets = await this.outside.budgets(config);
-      this.cache = { at: Date.now(), key, budgets };
+      const budgets = await this.outside.budgets(config, month);
+      this.cache = { at: Date.now(), month, budgets };
       return budgets;
     } catch (error) {
       // Lunch Money's own words can hold account details: they go no further than this.
@@ -148,16 +129,18 @@ export class Monitor {
   }
 
   async overview() {
-    const rows = (await this.budgets(this.config())).filter((b) => !b.is_income && !b.exclude_from_budget && !b.archived);
-    const budgeted = withoutRedundantGroups(rows.filter((b) => calculateBudgetUtilization(b).budgetAmount !== 0));
+    const settings = this.settings();
+    const progress = monthProgress(new Date(), settings.timezone);
+    const budgets = await this.budgets(this.config(), progress.month);
+    const shown = budgets.filter((b) => !b.is_income && !b.exclude_from_budget && !b.archived);
     return {
-      budgets: budgeted
-        .map((b) => {
-          const { budgetAmount, spentAmount, percentUsed } = calculateBudgetUtilization(b);
-          return { id: b.category_id, name: b.category_name, budget: budgetAmount, spent: spentAmount, percent: percentUsed };
-        })
-        .sort((a, b) => b.percent - a.percent),
-      categories: rows.map((b) => ({ id: b.category_id, name: b.category_name, group: b.category_group_name })),
+      monthPercent: progress.percent,
+      budgets: budgetLines(budgets, null, progress.percent, settings.margins).map((l) => ({
+        ...l,
+        icon: ICONS[l.status],
+        watched: !settings.watched || settings.watched.includes(l.id),
+      })),
+      categories: shown.map((b) => ({ id: b.category_id, name: b.category_name, group: b.category_group_name })),
     };
   }
 
@@ -172,28 +155,30 @@ export class Monitor {
     return this.exclusive(async () => {
       const config = this.config();
       if (!options.preview) this.markSchedule({ lastTry: new Date().toISOString() });
-      const budgets = await this.budgets(config, true);
-      let state = this.state();
-      const { triggeredAlerts } = evaluateBudgets(budgets, config, state);
+      const settings = this.settings();
+      const progress = monthProgress(new Date(), settings.timezone);
+      const lines = budgetLines(await this.budgets(config, progress.month, true), settings.watched, progress.percent, settings.margins);
+      const planned = plan(lines, progress, this.alertLog(progress.month), settings.currency);
+      const steps = [...(await this.recapStep(config, settings, progress)), ...planned.steps];
       const quiet = !shouldSendNotifications(config);
-      const pending = triggeredAlerts.map((a) => ({ category: a.categoryName, percent: a.percentUsed }));
+      const pending = steps.map((s) => s.push.title);
       if (options.preview) return { sent: 0, failed: 0, pending, quiet };
-      if (triggeredAlerts.length && !config.notifications.ntfy?.enabled) throw new UserError("An alert is due, but ntfy is turned off.");
-      if (quiet && triggeredAlerts.length) return { sent: 0, failed: 0, pending, quiet };
+      if (steps.length && !config.notifications.ntfy?.enabled) throw new UserError("An alert is due, but ntfy is turned off.");
+      if (quiet && steps.length) return { sent: 0, failed: 0, pending, quiet };
 
+      let log = planned.log;
+      this.save("alerts", log);
       let sent = 0;
       let failed = 0;
-      for (const alert of triggeredAlerts) {
-        const [notification] = alertsToNotifications([alert]);
-        const summary = `${alert.categoryName}: ${alert.percentUsed.toFixed(0)}% of budget`;
-        // Only a delivered alert counts as sent, so a failed one is tried again at the next check.
-        if (await this.outside.send(config, notification)) {
-          state = updateAlertState(state, [alert], config.settings.timezone);
-          this.save("state", state);
-          this.record("alert", summary);
+      for (const { push, done } of steps) {
+        // Only a delivered push counts, so a failed one is tried again at the next check.
+        if (await this.outside.push(config, push)) {
+          log = done(log);
+          this.save("alerts", log);
+          this.record("alert", push.title);
           sent++;
         } else {
-          this.record("error", `Could not send an alert. ${summary}`);
+          this.record("error", `Could not send: ${push.title}`);
           failed++;
         }
       }
@@ -202,9 +187,21 @@ export class Monitor {
     });
   }
 
-  private state() {
-    const saved = readJson(this.files.state);
-    return saved === undefined ? createEmptyAlertState() : AlertStateSchema.parse(saved);
+  /** Last month's recap, if it is due. A month that had no budgets gets none. */
+  private async recapStep(config: LunchMonitorConfig, settings: Settings, progress: MonthProgress): Promise<Step[]> {
+    if (!recapDue(progress, this.alertLog(progress.month))) return [];
+    const month = previousMonth(progress.month);
+    try {
+      const lines = budgetLines(await this.outside.budgets(config, month), settings.watched, 100, settings.margins);
+      return lines.length ? [{ push: recap(lines, month, settings.currency), done: (log) => ({ ...log, recap: month }) }] : [];
+    } catch {
+      return []; // this month's alerts matter more; the next check tries again
+    }
+  }
+
+  private alertLog(month: string): AlertLog {
+    const saved = readLoose<Partial<AlertLog>>(this.files.alerts, {});
+    return saved.month === month && saved.levels ? (saved as AlertLog) : newLog(month, saved.recap);
   }
 
   private markSchedule(update: Schedule): void {
@@ -215,7 +212,7 @@ export class Monitor {
   async sendTest(): Promise<void> {
     const config = this.config();
     if (!config.notifications.ntfy?.enabled) throw new UserError("Turn ntfy on and save first.");
-    if (!(await this.outside.sendTest(config))) throw new UserError("ntfy did not accept the test.");
+    if (!(await this.outside.push(config, { title: "LunchMonitor test", message: "Your alerts will show up here.", priority: 3 }))) throw new UserError("ntfy did not accept the test.");
     this.record("test", "Test push sent");
   }
 
@@ -249,7 +246,9 @@ export class Monitor {
     if (!old(lastCheck ?? since) || !old(lastWarning)) return;
     const config = this.config();
     if (!config.notifications.ntfy?.enabled) return;
-    const sent = await this.outside.warn(config, "Budgets have not been checked for over a day, so alerts are not working. Open LunchMonitor to see why.").catch(() => false);
+    const sent = await this.outside
+      .push(config, { title: "LunchMonitor needs attention", message: "Budgets have not been checked for over a day, so alerts are not working. Open LunchMonitor to see why.", priority: 4 })
+      .catch(() => false);
     if (sent) this.markSchedule({ lastWarning: new Date(now).toISOString() });
   }
 }
